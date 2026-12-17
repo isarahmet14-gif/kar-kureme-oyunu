@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kar Küreme Oyunu — Kış Kasabası Fizik Sürümü</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 3D Oyun Tuvali -->
+  <div id="canvas-container"></div>
+
+  <!-- Oyun İçi Arayüz (HUD) -->
+  <div id="hud" class="hud hidden">
+    <!-- Üst Orta: Fizik / Olay Bildirim Çubuğu -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Sol Üst: Görev ve İlerleme -->
+    <div class="panel stats-panel">
+      <div class="stats-header">
+        <span class="badge-title">YOL TEMİZLİĞİ</span>
+        <span id="percent-text" class="percent-value">%0</span>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill" class="progress-fill"></div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-chip">
+          <span class="stat-label">Süre</span>
+          <span id="timer-text" class="stat-val">00:00</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">Kürenen Kar</span>
+          <span id="volume-text" class="stat-val">0 m³</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sağ Üst: Kamera ve Ortam Kontrolleri -->
+    <div class="top-right-controls">
+      <div class="panel camera-switcher" role="group" aria-label="Kamera Açısı">
+        <button id="cam-topdown" class="cam-btn active" data-cam="topdown" title="Üstten Görünüm (C)">
+          Üstten
+        </button>
+        <button id="cam-cab" class="cam-btn" data-cam="cab" title="Araç İçi Kabin Görünümü (C)">
+          Kabin İçi
+        </button>
+        <button id="cam-chase" class="cam-btn" data-cam="chase" title="Arka Takip Kamerası (C)">
+          Arka
+        </button>
+      </div>
+
+      <div class="panel action-bar">
+        <button id="btn-daynight" class="icon-btn" title="Atmosfer Değiştir: Gün Batımı / Gündüz / Gece (N)">
+          🌅 Gün Batımı
+        </button>
+        <button id="btn-sound" class="icon-btn" title="Sesi Aç / Kapat (M)">
+          🔊 Ses
+        </button>
+        <button id="btn-reset" class="icon-btn" title="Karı, Nesneleri ve Aracı Sıfırla (R)">
+          ↻ Sıfırla
+        </button>
+      </div>
+    </div>
+
+    <!-- Sol Alt: Hız, Bıçak ve Tuzlama Paneli -->
+    <div class="bottom-left-stack">
+      <div class="panel truck-panel">
+        <div class="speed-box">
+          <span id="speed-text" class="speed-num">0</span>
+          <span class="speed-unit">km/s</span>
+          <span id="surface-tag" class="surface-tag">Kar</span>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="blade-controls">
+          <div class="top-toggle-row">
+            <button id="btn-blade-toggle" class="blade-state-btn down" title="Bıçağı İndir / Kaldır (Boşluk)">
+              <span class="dot"></span>
+              <span id="blade-state-label">Bıçak: Yerde</span>
+            </button>
+
+            <button id="btn-salt-toggle" class="salt-btn" title="Tuz Serpici Aç / Kapat — Buzları Eritir (T)">
+              🧂 Tuzla
+            </button>
+          </div>
+
+          <div class="angle-group" title="Bıçak Açısı (Q / E)">
+            <button id="angle-left" class="angle-btn" data-angle="-1">◀ Sol</button>
+            <button id="angle-center" class="angle-btn" data-angle="0">▲ Düz</button>
+            <button id="angle-right" class="angle-btn active" data-angle="1">Sağ ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel controls-hint">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Sür</span>
+        <span><kbd>C</kbd> Kamera</span>
+        <span><kbd>Boşluk</kbd> Bıçak</span>
+        <span><kbd>Q</kbd><kbd>E</kbd> Açı</span>
+        <span><kbd>T</kbd> Tuzla</span>
+        <span><kbd>N</kbd> Atmosfer</span>
+      </div>
+    </div>
+
+    <!-- Sağ Alt: Canlı Mini Harita -->
+    <div class="panel minimap-panel">
+      <div class="minimap-header">
+        <span>MİNİ HARİTA</span>
+        <span id="cam-indicator" class="cam-tag">Üstten</span>
+      </div>
+      <canvas id="minimap-canvas" width="152" height="152"></canvas>
+      <div class="minimap-legend">
+        <span><i class="leg-snow"></i> Kar</span>
+        <span><i class="leg-ice"></i> Buz</span>
+        <span><i class="leg-clean"></i> Temiz</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Başlangıç Ekranı -->
+  <div id="start-overlay" class="overlay">
+    <div class="modal-card">
+      <div class="modal-badge">KIŞ KASABASI • GERÇEKÇİ FİZİK SÜRÜMÜ</div>
+      <h1>KAR KÜREME</h1>
+      <p class="modal-desc">
+        Yaylı süspansiyon, buzda kayma fiziği, parçalanabilen kardan adamlar ve devrilebilen
+        nesnelerle dolu kış kasabasını temizle!
+      </p>
+
+      <div class="key-grid">
+        <div class="key-item"><kbd>W A S D</kbd> / <kbd>Yön Tuşları</kbd><span>Araç Sürüşü (Kar & Buz Fiziği)</span></div>
+        <div class="key-item"><kbd>C</kbd><span>Kamera: Üstten / Kabin İçi / Arka</span></div>
+        <div class="key-item"><kbd>Boşluk</kbd> &amp; <kbd>Q / E</kbd><span>Bıçak İndir-Kaldır &amp; Açı</span></div>
+        <div class="key-item"><kbd>T</kbd> &amp; <kbd>N</kbd><span>Tuz Serpici (Buz Erit) &amp; Gün Batımı/Gece</span></div>
+      </div>
+
+      <button id="btn-start" class="primary-btn">Oyuna Başla</button>
+    </div>
+  </div>
+
+  <!-- Görev Tamamlandı Ekranı -->
+  <div id="win-overlay" class="overlay hidden">
+    <div class="modal-card win-card">
+      <div class="modal-badge success">GÖREV TAMAMLANDI</div>
+      <h2>Yollar Temizlendi!</h2>
+      <p class="modal-desc">
+        Kasaba yolları güvenli hale getirildi. Kış ekibi harika iş çıkardı!
+      </p>
+      <div class="win-stats">
+        <div class="win-stat">
+          <span class="win-stat-label">Geçen Süre</span>
+          <span id="win-time" class="win-stat-val">00:00</span>
+        </div>
+        <div class="win-stat">
+          <span class="win-stat-label">Kürenen Kar</span>
+          <span id="win-volume" class="win-stat-val">0 m³</span>
+        </div>
+      </div>
+      <div class="win-actions">
+        <button id="btn-continue" class="secondary-btn">Serbest Sürüşe Devam</button>
+        <button id="btn-replay" class="primary-btn">Yeni Kar Yağışı</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yerel Three.js ve Oyun Modülleri -->
+  <script src="lib/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/snowSystem.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/truck.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
