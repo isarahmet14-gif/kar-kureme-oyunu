@@ -27,10 +27,10 @@ window.GAME_CONFIG = {
 
   // Araç fiziği
   TRUCK: {
-    maxForwardSpeed: 17.5,     // m/s (~63 km/h)
-    maxReverseSpeed: 7.5,
-    accel: 15.0,
-    brakeDecel: 24.0,
+    maxForwardSpeed: 11.5,     // m/s (~41 km/h)
+    maxReverseSpeed: 5.5,      // m/s (~20 km/h)
+    accel: 10.5,
+    brakeDecel: 22.0,
     coastDrag: 3.4,
     snowDragFactor: 0.38,      // Bıçak inikken karda direnç
     turnSpeed: 2.15,           // rad/s
