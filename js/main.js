@@ -198,6 +198,7 @@
         bladeLabel: document.getElementById('blade-state-label'),
         saltBtn: document.getElementById('btn-salt-toggle'),
         camIndicator: document.getElementById('cam-indicator'),
+        btnDrift: document.getElementById('btn-drift'),
         btnDayNight: document.getElementById('btn-daynight'),
         btnSound: document.getElementById('btn-sound'),
         btnReset: document.getElementById('btn-reset'),
@@ -233,6 +234,11 @@
           this.setBladeAngle(parseInt(btn.dataset.angle, 10));
           btn.blur();
         });
+      });
+
+      this.ui.btnDrift.addEventListener('click', () => {
+        this.toggleDrift();
+        this.ui.btnDrift.blur();
       });
 
       this.ui.btnDayNight.addEventListener('click', () => {
@@ -295,6 +301,9 @@
             break;
           case 'KeyT':
             if (!e.repeat) this.toggleSalt();
+            break;
+          case 'KeyX':
+            if (!e.repeat) this.toggleDrift();
             break;
           case 'KeyC':
             if (!e.repeat) this.cycleCamera();
@@ -369,6 +378,7 @@
       this.ui.winOverlay.classList.add('hidden');
       this._updateBladeUI();
       this._updateSaltUI();
+      this._updateDriftUI();
       this._updateAngleUI();
       this._snapCameraToTruck();
       this._renderMinimap();
@@ -408,6 +418,12 @@
       this.showToast(on ? '🧂 Tuz serpici aktif — buzlu yolları eritir!' : '🧂 Tuz serpici kapatıldı', 2000);
     }
 
+    toggleDrift() {
+      const on = this.truck.toggleDrift();
+      this._updateDriftUI();
+      this.showToast(on ? '🏎️ Drift Modu aktif — virajlarda yanla!' : '🏎️ Drift Modu kapatıldı', 2200);
+    }
+
     setBladeAngle(mode) {
       this.truck.setBladeAngle(mode);
       this._updateAngleUI();
@@ -423,6 +439,11 @@
     _updateSaltUI() {
       this.ui.saltBtn.classList.toggle('active', this.truck.saltOn);
       this.ui.saltBtn.textContent = this.truck.saltOn ? '🧂 Tuzlama: Açık' : '🧂 Tuzla';
+    }
+
+    _updateDriftUI() {
+      this.ui.btnDrift.classList.toggle('active', this.truck.driftMode);
+      this.ui.btnDrift.textContent = this.truck.driftMode ? '🏎️ Drift: Açık' : '🏎️ Drift';
     }
 
     _updateAngleUI() {
@@ -525,9 +546,12 @@
       this.ui.volumeText.textContent = `${Math.round(this.snowSystem.totalPlowedVolume)} m³`;
       this.ui.speedText.textContent = String(this.truck.getSpeedKmh());
 
-      // Yüzey tutuş etiketi (Buz / Kar / Asfalt)
+      // Yüzey tutuş etiketi (Drift / Buz / Kar / Asfalt)
       const snowUnder = this.snowSystem.getSnowDepthAt(this.truck.position.x, this.truck.position.z);
-      if (this.truck.onIce) {
+      if (this.truck.driftMode && this.truck.lateralSlip > 1.6) {
+        this.ui.surfaceTag.textContent = '🏎️ Drift!';
+        this.ui.surfaceTag.className = 'surface-tag drift';
+      } else if (this.truck.onIce) {
         this.ui.surfaceTag.textContent = '🧊 Buz!';
         this.ui.surfaceTag.className = 'surface-tag ice';
         if (this._iceToastCooldown <= 0 && !this.truck.saltOn) {

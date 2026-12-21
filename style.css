@@ -216,6 +216,12 @@ html, body {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.icon-btn.active {
+  background: rgba(242, 116, 31, 0.85);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(242, 116, 31, 0.45);
+}
+
 /* Sol Alt: Araç Gösterge ve Bıçak Paneli */
 .bottom-left-stack {
   position: absolute;
@@ -276,6 +282,12 @@ html, body {
 .surface-tag.asphalt {
   background: rgba(52, 211, 153, 0.2);
   color: #6ee7b7;
+}
+
+.surface-tag.drift {
+  background: rgba(249, 115, 22, 0.28);
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.55);
 }
 
 .divider {

@@ -51,12 +51,13 @@
       this.suspBounce = 0;
       this.suspBounceVel = 0;
 
-      // Bıçak ve Tuzlama durumu
+      // Bıçak, Tuzlama ve Drift durumu
       this.bladeDown = true;
       this.bladeHeight = 0;
       this.bladeAngleMode = 1;
       this.bladeYawCurrent = -0.32;
       this.saltOn = false;
+      this.driftMode = false;
 
       // Işık & animasyon
       this.lightsOn = true;
@@ -535,6 +536,7 @@
       this.bladeDown = true;
       this.bladeAngleMode = 1;
       this.saltOn = false;
+      this.driftMode = false;
       this.suspPitch = 0;
       this.suspRoll = 0;
       this.suspBounce = 0;
@@ -550,6 +552,11 @@
     toggleSalt() {
       this.saltOn = !this.saltOn;
       return this.saltOn;
+    }
+
+    toggleDrift() {
+      this.driftMode = !this.driftMode;
+      return this.driftMode;
     }
 
     setBladeAngle(mode) {
@@ -618,19 +625,23 @@
       const isBraking = (throttle < 0 && vFwd > 0.4) || (throttle > 0 && vFwd < -0.4);
       this.tailMat.color.setHex(isBraking ? 0xff2a2a : 0x991b1b);
 
-      // Yüzeye göre çekiş ve yanal tutuş (Buzda belirgin drift, karda hafif kayma!)
+      // Yüzeye göre çekiş ve yanal tutuş (Buzda veya Drift Modunda belirgin yanlama!)
       const gripMult = this.onIce ? (this.saltOn ? 0.45 : 0.24) : (snowUnder > 0.16 ? 0.68 : 1.0);
-      const lateralGrip = this.onIce ? (this.saltOn ? 2.8 : 1.45) : (snowUnder > 0.16 ? 5.2 : 10.5);
+      let lateralGrip = this.onIce ? (this.saltOn ? 2.8 : 1.45) : (snowUnder > 0.16 ? 5.2 : 10.5);
+      if (this.driftMode) {
+        lateralGrip = this.onIce ? 0.95 : (snowUnder > 0.16 ? 1.65 : 2.15);
+      }
 
-      const effectiveMaxFwd = this.bladeDown
+      const driftSpeedBoost = this.driftMode ? 1.28 : 1.0;
+      const effectiveMaxFwd = (this.bladeDown
         ? T.maxForwardSpeed * (1 - Math.min(0.28, snowAhead * 0.25))
-        : T.maxForwardSpeed;
+        : T.maxForwardSpeed) * driftSpeedBoost;
 
       if (throttle > 0) {
         if (vFwd < 0) {
           vFwd = Math.min(0, vFwd + T.brakeDecel * gripMult * dt);
         } else {
-          vFwd = Math.min(effectiveMaxFwd, vFwd + T.accel * (0.55 + 0.45 * gripMult) * dt);
+          vFwd = Math.min(effectiveMaxFwd, vFwd + T.accel * (this.driftMode ? 1.25 : 1.0) * (0.55 + 0.45 * gripMult) * dt);
         }
       } else if (throttle < 0) {
         if (vFwd > 0) {
@@ -640,7 +651,7 @@
         }
       } else {
         const bladeDownFactor = 1 - this.bladeHeight;
-        const drag = (this.onIce ? 1.1 : T.coastDrag) + (bladeDownFactor > 0.5 ? snowAhead * T.snowDragFactor * 4.2 : 0);
+        const drag = (this.onIce ? 1.1 : (this.driftMode ? 2.1 : T.coastDrag)) + (bladeDownFactor > 0.5 ? snowAhead * T.snowDragFactor * 4.2 : 0);
         if (Math.abs(vFwd) <= drag * dt) {
           vFwd = 0;
         } else {
@@ -648,12 +659,12 @@
         }
       }
 
-      // 3. Yön değiştirme (Buzda direksiyon tepkisi biraz daha geniş kavisli)
+      // 3. Yön değiştirme (Buzda geniş, Drift Modunda kıvrak dönüş)
       const prevHeading = this.heading;
       if (Math.abs(vFwd) > 0.12) {
         const speedNorm = Math.min(1, Math.abs(vFwd) / 5.5);
         const dirSign = vFwd >= 0 ? 1 : -1;
-        const turnGrip = this.onIce ? 0.62 : 1.0;
+        const turnGrip = this.onIce ? 0.62 : (this.driftMode ? 1.28 : 1.0);
         this.heading += this.steerAngle * T.turnSpeed * speedNorm * dirSign * turnGrip * dt;
       }
 
@@ -665,7 +676,7 @@
 
       // Yön döndükçe eski dünya hızının bir kısmı yanal hıza dönüşür -> drift hissi!
       const dHeading = this.heading - prevHeading;
-      vLat -= vFwd * Math.sin(dHeading) * (this.onIce ? 1.15 : 0.85);
+      vLat -= vFwd * Math.sin(dHeading) * (this.onIce ? 1.15 : (this.driftMode ? 1.35 : 0.85));
       vLat *= Math.exp(-lateralGrip * dt);
 
       this.vx = newFwdX * vFwd + newRightX * vLat;
@@ -733,7 +744,7 @@
       }
       this.plowingIntensity += ((clearedNow > 0.05 ? Math.min(1, clearedNow * 0.25) : 0) - this.plowingIntensity) * Math.min(1, dt * 10);
 
-      // 7. Karda lastik izi bırakma (özellikle bıçak kalkıkken veya derin kara girince!)
+      // 7. Karda lastik izi bırakma ve driftte arka tekerlekten kar savurması!
       this._trackTimer += dt;
       if (this._trackTimer >= 0.06 && Math.hypot(this.vx, this.vz) > 1.2) {
         this._trackTimer = 0;
@@ -741,6 +752,11 @@
         const rearZ = this.position.z - newFwdZ * 1.55;
         snowSystem.stampTireTrack(rearX + newRightX * 1.12, rearZ + newRightZ * 1.12);
         snowSystem.stampTireTrack(rearX - newRightX * 1.12, rearZ - newRightZ * 1.12);
+
+        if (this.driftMode && this.lateralSlip > 1.8) {
+          snowSystem.emitBurst(rearX + newRightX * 1.1, 0.25, rearZ + newRightZ * 1.1, 2);
+          snowSystem.emitBurst(rearX - newRightX * 1.1, 0.25, rearZ - newRightZ * 1.1, 2);
+        }
       }
 
       // 8. Tuz Serpici (T tuşu açıkken arka disk döner, tuz saçar ve buzu eritir!)
