@@ -2,7 +2,25 @@
 (function () {
   const CFG = window.GAME_CONFIG;
 
-  function classifyPoint(x, z) {
+  function classifyPointForMap(mapId, x, z) {
+    if (mapId === 'drift_track') {
+      // Geniş oval kar drift pisti + ortada donut/sekiz drift arenası!
+      const ovalD = Math.hypot(x / 38.5, z / 34.0);
+      const centerR = Math.hypot(x, z);
+
+      // İç ada (ortadaki süslü çam ağacı için güvenli merkez ada)
+      if (centerR < 4.5) return 1;
+
+      const onOval = ovalD >= 0.77 && ovalD <= 1.23;
+      const onArena = centerR >= 4.5 && centerR <= 15.2;
+      const onConnector = Math.abs(x) <= 7.2 && Math.abs(z) <= 35.5;
+      if (onOval || onArena || onConnector) return 2;
+
+      const onShoulder = (ovalD >= 0.70 && ovalD <= 1.30) || (centerR <= 17.0) || (Math.abs(x) <= 9.2 && Math.abs(z) <= 37.5);
+      if (onShoulder) return 1;
+      return 0;
+    }
+
     const R = CFG.ROADS;
     const lc = R.loopCenter;
     const halfLoop = R.loopWidth * 0.5;
@@ -146,7 +164,7 @@
       const ry = Math.random() * size;
       const wx = (rx / size) * mapSize - mapSize * 0.5;
       const wz = (ry / size) * mapSize - mapSize * 0.5;
-      if (classifyPoint(wx, wz) === 2) {
+      if (classifyPointForMap('village', wx, wz) === 2) {
         ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.09)';
         ctx.fillRect(rx, ry, 2, 2);
       }
@@ -224,9 +242,114 @@
     return tex;
   }
 
+  // Özel Kar Drift Pisti zemin dokusu: kırmızı-beyaz yarış bordürleri, damalı start çizgisi ve koyu drift olukları
+  function createDriftTrackTexture() {
+    const size = 1024;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const mapSize = CFG.MAP_SIZE;
+    const toPx = (v) => ((v + mapSize * 0.5) / mapSize) * size;
+    const toLen = (len) => (len / mapSize) * size;
+    const cx = toPx(0);
+    const cy = toPx(0);
+
+    // 1. Kış orman zemini
+    ctx.fillStyle = '#475550';
+    ctx.fillRect(0, 0, size, size);
+
+    // 2. Pist kenar kaçış alanı (açık gri-buz)
+    ctx.fillStyle = '#7e8c9c';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, toLen(38.5 * 1.29), toLen(34.0 * 1.29), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Ana yarış pisti asfaltı
+    ctx.fillStyle = '#252b34';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, toLen(38.5 * 1.23), toLen(34.0 * 1.23), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // İç çim/kar boşluğunu geri kes (oval orta boşluk)
+    ctx.fillStyle = '#475550';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, toLen(38.5 * 0.77), toLen(34.0 * 0.77), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Merkez bağlantı düzlüğü ve Drift Donut Arenası
+    ctx.fillStyle = '#252b34';
+    ctx.fillRect(toPx(-7.2), toPx(-35.5), toLen(14.4), toLen(71.0));
+    ctx.beginPath();
+    ctx.arc(cx, cy, toLen(15.2), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Merkez ada
+    ctx.fillStyle = '#7e8c9c';
+    ctx.beginPath();
+    ctx.arc(cx, cy, toLen(4.5), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pist üzerinde ince asfalt pürüzü
+    for (let i = 0; i < 6500; i++) {
+      const rx = Math.random() * size;
+      const ry = Math.random() * size;
+      const wx = (rx / size) * mapSize - mapSize * 0.5;
+      const wz = (ry / size) * mapSize - mapSize * 0.5;
+      if (classifyPointForMap('drift_track', wx, wz) === 2) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(rx, ry, 2, 2);
+      }
+    }
+
+    // 4. Kırmızı-Beyaz Yarış Apex Bordürleri (BMW kar drifti videosundaki ikonik pist kenarları!)
+    const drawCurbEllipse = (rx, rz, segs, lineW) => {
+      for (let i = 0; i < segs; i++) {
+        const a1 = (i / segs) * Math.PI * 2;
+        const a2 = ((i + 1) / segs) * Math.PI * 2;
+        ctx.strokeStyle = i % 2 === 0 ? '#dc2626' : '#f8fafc';
+        ctx.lineWidth = lineW;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, toLen(rx), toLen(rz), 0, a1, a2);
+        ctx.stroke();
+      }
+    };
+    drawCurbEllipse(38.5 * 0.785, 34.0 * 0.785, 48, 8);
+    drawCurbEllipse(38.5 * 1.215, 34.0 * 1.215, 64, 7);
+    drawCurbEllipse(4.9, 4.9, 20, 7);
+
+    // 5. Drift ideal çizgi / lastik aşınma izleri (hafif koyu yaylar)
+    ctx.strokeStyle = 'rgba(15, 19, 25, 0.45)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, toLen(38.5), toLen(34.0), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, toLen(10.0), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 6. Damalı Start / Finiş Çizgisi (güney düzlüğünde z = 34)
+    const sq = 9;
+    const startX = toPx(-7.5);
+    const startZ = toPx(32.5);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 14; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#111827';
+        ctx.fillRect(startX + c * sq, startZ + r * sq, sq, sq);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
   class SnowSystem {
     constructor(scene) {
       this.scene = scene;
+      this.mapId = 'village';
       this.res = CFG.GRID_RES;
       this.vertsPerSide = this.res + 1;
       this.totalVerts = this.vertsPerSide * this.vertsPerSide;
@@ -237,20 +360,9 @@
       this.roadIndices = [];
       this.clearedRoadCount = 0;
       this.totalPlowedVolume = 0;
+      this.groundTextures = {};
 
-      for (let j = 0; j < this.vertsPerSide; j++) {
-        const z = -CFG.HALF_MAP + j * this.cellSize;
-        for (let i = 0; i < this.vertsPerSide; i++) {
-          const x = -CFG.HALF_MAP + i * this.cellSize;
-          const idx = j * this.vertsPerSide + i;
-          const type = classifyPoint(x, z);
-          this.cellType[idx] = type;
-          if (type === 2) {
-            this.roadIndices.push(idx);
-          }
-        }
-      }
-
+      this._rebuildCellMask();
       this._createGround();
       this._createSnowMesh();
       this._createSnowfall();
@@ -259,13 +371,42 @@
       this.resetSnow();
     }
 
+    _rebuildCellMask() {
+      this.roadIndices = [];
+      for (let j = 0; j < this.vertsPerSide; j++) {
+        const z = -CFG.HALF_MAP + j * this.cellSize;
+        for (let i = 0; i < this.vertsPerSide; i++) {
+          const x = -CFG.HALF_MAP + i * this.cellSize;
+          const idx = j * this.vertsPerSide + i;
+          const type = classifyPointForMap(this.mapId, x, z);
+          this.cellType[idx] = type;
+          if (type === 2) {
+            this.roadIndices.push(idx);
+          }
+        }
+      }
+    }
+
+    setMap(mapId) {
+      this.mapId = mapId;
+      if (!this.groundTextures[mapId]) {
+        this.groundTextures[mapId] = mapId === 'drift_track'
+          ? createDriftTrackTexture()
+          : createGroundTexture();
+      }
+      this.groundMesh.material.map = this.groundTextures[mapId];
+      this.groundMesh.material.needsUpdate = true;
+      this._rebuildCellMask();
+      this.resetSnow();
+    }
+
     _createGround() {
-      const groundTex = createGroundTexture();
+      this.groundTextures.village = createGroundTexture();
       const groundGeo = new THREE.PlaneGeometry(CFG.MAP_SIZE, CFG.MAP_SIZE);
       groundGeo.rotateX(-Math.PI / 2);
       // Islak soğuk asfalt yansıması (gün batımı ve gece gökyüzünü gerçekçi yansıtır)
       const groundMat = new THREE.MeshStandardMaterial({
-        map: groundTex,
+        map: this.groundTextures.village,
         roughness: 0.42,
         metalness: 0.16,
         envMapIntensity: 0.95
@@ -438,8 +579,10 @@
             Math.sin(x * 0.14) * Math.cos(z * 0.13) * 0.1 +
             Math.sin((x + z) * 0.31) * 0.05;
 
+          const isDrift = this.mapId === 'drift_track';
+          const baseRoad = isDrift ? 0.36 : CFG.INITIAL_ROAD_SNOW;
           if (type === 2) {
-            this.depth[idx] = Math.max(0.38, CFG.INITIAL_ROAD_SNOW + wave);
+            this.depth[idx] = Math.max(0.24, baseRoad + wave * 0.7);
           } else if (type === 1) {
             this.depth[idx] = Math.max(0.45, CFG.INITIAL_ROAD_SNOW + 0.08 + wave);
           } else {
@@ -816,8 +959,8 @@
       return this.depth[j * this.vertsPerSide + i];
     }
 
-    classifyPoint(x, z) {
-      return classifyPoint(x, z);
+    classifyPoint(x, z, mapId) {
+      return classifyPointForMap(mapId || this.mapId, x, z);
     }
   }
 

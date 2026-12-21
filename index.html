@@ -12,8 +12,16 @@
 
   <!-- Oyun İçi Arayüz (HUD) -->
   <div id="hud" class="hud hidden">
-    <!-- Üst Orta: Fizik / Olay Bildirim Çubuğu -->
+    <!-- Üst Orta: Fizik / Olay Bildirim Çubuğu ve Drift Haritası Geçiş Sorusu -->
     <div id="toast" class="toast hidden"></div>
+
+    <div id="drift-map-prompt" class="map-prompt hidden">
+      <span>🎆 Havai fişekli özel <strong>Kar Drift Pisti</strong>'ne geçmek ister misin?</span>
+      <div class="map-prompt-actions">
+        <button id="btn-prompt-go-drift" class="prompt-yes">🏁 Drift Pisti'ne Geç</button>
+        <button id="btn-prompt-stay" class="prompt-no">Burada Kal</button>
+      </div>
+    </div>
 
     <!-- Sol Üst: Görev ve İlerleme -->
     <div class="panel stats-panel">
@@ -36,18 +44,29 @@
       </div>
     </div>
 
-    <!-- Sağ Üst: Kamera ve Ortam Kontrolleri -->
+    <!-- Sağ Üst: Harita, Kamera ve Ortam Kontrolleri -->
     <div class="top-right-controls">
-      <div class="panel camera-switcher" role="group" aria-label="Kamera Açısı">
-        <button id="cam-topdown" class="cam-btn active" data-cam="topdown" title="Üstten Görünüm (C)">
-          Üstten
-        </button>
-        <button id="cam-cab" class="cam-btn" data-cam="cab" title="Araç İçi Kabin Görünümü (C)">
-          Kabin İçi
-        </button>
-        <button id="cam-chase" class="cam-btn" data-cam="chase" title="Arka Takip Kamerası (C)">
-          Arka
-        </button>
+      <div class="top-right-row">
+        <div class="panel map-switcher" role="group" aria-label="Harita Seçimi">
+          <button id="map-village" class="map-btn active" data-map="village" title="Kış Kasabası Haritası">
+            🏘️ Kasaba
+          </button>
+          <button id="map-drift" class="map-btn" data-map="drift_track" title="Havai Fişekli Kar Drift Pisti">
+            🏁 Drift Pisti
+          </button>
+        </div>
+
+        <div class="panel camera-switcher" role="group" aria-label="Kamera Açısı">
+          <button id="cam-topdown" class="cam-btn active" data-cam="topdown" title="Üstten Görünüm (C)">
+            Üstten
+          </button>
+          <button id="cam-cab" class="cam-btn" data-cam="cab" title="Araç İçi Kabin Görünümü (C)">
+            Kabin İçi
+          </button>
+          <button id="cam-chase" class="cam-btn" data-cam="chase" title="Arka Takip Kamerası (C)">
+            Arka
+          </button>
+        </div>
       </div>
 
       <div class="panel action-bar">
@@ -174,11 +193,12 @@
   <script src="js/config.js?v=3"></script>
   <script src="js/textures.js?v=3"></script>
   <script src="js/sky.js?v=3"></script>
-  <script src="js/snowSystem.js?v=3"></script>
-  <script src="js/world.js?v=3"></script>
-  <script src="js/physics.js?v=3"></script>
-  <script src="js/truck.js?v=3"></script>
-  <script src="js/audio.js?v=3"></script>
-  <script src="js/main.js?v=3"></script>
+  <script src="js/snowSystem.js?v=4"></script>
+  <script src="js/world.js?v=5"></script>
+  <script src="js/physics.js?v=5"></script>
+  <script src="js/fireworks.js?v=5"></script>
+  <script src="js/truck.js?v=5"></script>
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/main.js?v=5"></script>
 </body>
 </html>

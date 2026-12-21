@@ -222,6 +222,39 @@
       });
     }
 
+    playFireworkPop() {
+      if (!this.initialized || !this.ctx || !this.enabled || !this.noiseBuffer) return;
+      const now = this.ctx.currentTime;
+
+      // Uzaktan yumuşak havai fişek patlama bası
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115 + Math.random() * 35, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+
+      // Kıvılcım çıtırtısı
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = 2600 + Math.random() * 900;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.032, now + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      src.connect(filt);
+      filt.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      src.start(now + 0.03);
+      src.stop(now + 0.44);
+    }
+
     playVictory() {
       if (!this.initialized || !this.ctx || !this.enabled) return;
       const notes = [523.25, 659.25, 783.99, 1046.5];

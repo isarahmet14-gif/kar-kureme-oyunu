@@ -6,12 +6,25 @@
     constructor(scene, snowSystem) {
       this.scene = scene;
       this.snowSystem = snowSystem;
-      this.colliders = [];
+      this.mapId = 'village';
+
+      this.villageGroup = new THREE.Group();
+      this.driftGroup = new THREE.Group();
+      this.driftGroup.visible = false;
+      this.scene.add(this.villageGroup, this.driftGroup);
+
+      this.villageColliders = [];
+      this.driftColliders = [];
+      this.colliders = this.villageColliders;
+
       this.windowMaterials = [];
       this.lampHalos = [];
       this.lampLights = [];
+      this.driftLights = [];
       this.chimneyTops = [];
       this.fairyLights = [];
+      this._driftBuilt = false;
+      this._lastLightingMode = 'sunset';
 
       this._buildAlpineMountainRing();
       this._buildHouses();
@@ -20,6 +33,18 @@
       this._buildFestiveTrees();
       this._buildStreetLamps();
       this._buildRoadMarkers();
+    }
+
+    setMap(mapId) {
+      this.mapId = mapId;
+      if (mapId === 'drift_track' && !this._driftBuilt) {
+        this._buildDriftTrackScenery();
+        this._driftBuilt = true;
+      }
+      this.villageGroup.visible = mapId === 'village';
+      this.driftGroup.visible = mapId === 'drift_track';
+      this.colliders = mapId === 'drift_track' ? this.driftColliders : this.villageColliders;
+      this.setLightingMode(this._lastLightingMode);
     }
 
     // 360 derece doğal sırtlı ve karlı Alp dağ silsilesi (tek mesh = süper hızlı!)
@@ -323,7 +348,7 @@
         chimCap.position.set(chimLocalX, chimTopY, chimLocalZ);
         g.add(chim, chimCap);
 
-        this.scene.add(g);
+        this.villageGroup.add(g);
 
         const wx = spec.x + chimLocalX * Math.cos(spec.rot) + chimLocalZ * Math.sin(spec.rot);
         const wz = spec.z - chimLocalX * Math.sin(spec.rot) + chimLocalZ * Math.cos(spec.rot);
@@ -331,7 +356,7 @@
 
         const halfX = (Math.abs(Math.cos(spec.rot)) * spec.w + Math.abs(Math.sin(spec.rot)) * spec.d) * 0.5 + 0.55;
         const halfZ = (Math.abs(Math.sin(spec.rot)) * spec.w + Math.abs(Math.cos(spec.rot)) * spec.d) * 0.5 + 0.55;
-        this.colliders.push({
+        this.villageColliders.push({
           type: 'box',
           minX: spec.x - halfX,
           maxX: spec.x + halfX,
@@ -377,7 +402,7 @@
       });
 
       this.smokePoints = new THREE.Points(geo, mat);
-      this.scene.add(this.smokePoints);
+      this.villageGroup.add(this.smokePoints);
     }
 
     // 4 katmanlı organik ladin/çam ağaçları + her katta doğal kar örtüsü + zemin temas gölgesi!
@@ -501,10 +526,10 @@
         dummy.updateMatrix();
         s3Inst.setMatrixAt(i, dummy.matrix);
 
-        this.colliders.push({ type: 'circle', x: p.x, z: p.z, r: 0.92 * s });
+        this.villageColliders.push({ type: 'circle', x: p.x, z: p.z, r: 0.92 * s });
       }
 
-      this.scene.add(shInst, trunkInst, t1Inst, t2Inst, t3Inst, t4Inst, s1Inst, s2Inst, s3Inst);
+      this.villageGroup.add(shInst, trunkInst, t1Inst, t2Inst, t3Inst, t4Inst, s1Inst, s2Inst, s3Inst);
     }
 
     _buildFestiveTrees() {
@@ -549,8 +574,8 @@
           this.fairyLights.push({ mesh: bulb, phase: k * 0.7 });
         }
 
-        this.scene.add(g);
-        this.colliders.push({ type: 'circle', x, z, r: 1.55 });
+        this.villageGroup.add(g);
+        this.villageColliders.push({ type: 'circle', x, z, r: 1.55 });
       }
     }
 
@@ -600,12 +625,12 @@
         if (i >= 4 && i < 8) {
           const pl = new THREE.PointLight(0xffb55a, 0, 26, 1.65);
           pl.position.set(x, 5.2, z);
-          this.scene.add(pl);
+          this.villageGroup.add(pl);
           this.lampLights.push(pl);
         }
 
-        this.scene.add(g);
-        this.colliders.push({ type: 'circle', x, z, r: 0.42 });
+        this.villageGroup.add(g);
+        this.villageColliders.push({ type: 'circle', x, z, r: 0.42 });
       }
     }
 
@@ -650,7 +675,268 @@
         tipInst.setMatrixAt(i, dummy.matrix);
       }
 
-      this.scene.add(poleInst, tipInst);
+      this.villageGroup.add(poleInst, tipInst);
+    }
+
+    // === ÖZEL KAR DRİFT PİSTİ HARİTASI (Start Kemeri, Çelik Bariyerler, Projektörler, Tribünler, Çam Ormanı) ===
+    _buildDriftTrackScenery() {
+      const grp = this.driftGroup;
+      const cols = this.driftColliders;
+      const PT = window.ProceduralTextures;
+
+      // 1. Işıklı Start / Finiş Drift Kemeri (z = 34 güney düzlüğünü dik keser — araç rahatça altından geçer!)
+      const archG = new THREE.Group();
+      archG.position.set(6, 0, 34);
+      archG.rotation.y = Math.PI * 0.5;
+      const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 });
+      const neonCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const neonAmber = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+
+      for (const sx of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 7.6, 0.95), trussMat);
+        pillar.position.set(sx * 9.2, 3.8, 0);
+        pillar.castShadow = true;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.02, 5.4, 0.14), neonAmber);
+        stripe.position.set(sx * 9.2, 3.8, 0.46);
+        const stripeB = stripe.clone();
+        stripeB.position.z = -0.46;
+        archG.add(pillar, stripe, stripeB);
+        // Kemer 90 derece döndüğü için direkler (6, 34 ± 9.2) noktalarındadır
+        cols.push({ type: 'circle', x: 6, z: 34 - sx * 9.2, r: 0.8 });
+      }
+
+      // Üst tabela ("❄️ KAR DRİFT PİSTİ ❄️")
+      const signC = document.createElement('canvas');
+      signC.width = 512;
+      signC.height = 112;
+      const sctx = signC.getContext('2d');
+      const sg = sctx.createLinearGradient(0, 0, 512, 0);
+      sg.addColorStop(0, '#0f172a');
+      sg.addColorStop(0.5, '#1e293b');
+      sg.addColorStop(1, '#0f172a');
+      sctx.fillStyle = sg;
+      sctx.fillRect(0, 0, 512, 112);
+      sctx.strokeStyle = '#38bdf8';
+      sctx.lineWidth = 6;
+      sctx.strokeRect(4, 4, 504, 104);
+      sctx.fillStyle = '#fde68a';
+      sctx.font = '900 42px Segoe UI, sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('KAR DRİFT PİSTİ', 256, 58);
+      const signTex = new THREE.CanvasTexture(signC);
+      signTex.encoding = THREE.sRGBEncoding;
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(19.4, 1.9, 1.15), trussMat);
+      beam.position.set(0, 7.4, 0);
+      const signFront = new THREE.Mesh(new THREE.PlaneGeometry(17.8, 1.65), new THREE.MeshBasicMaterial({ map: signTex }));
+      signFront.position.set(0, 7.4, 0.59);
+      const signBack = signFront.clone();
+      signBack.position.z = -0.59;
+      signBack.rotation.y = Math.PI;
+      const neonTop = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.14, 1.22), neonCyan);
+      neonTop.position.set(0, 8.42, 0);
+      archG.add(beam, signFront, signBack, neonTop);
+      grp.add(archG);
+
+      // 2. Pist Dış Çevresi Metal Bariyerler (BMW videosundaki pist korkuluğu!)
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.78 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.5 });
+      const railSegs = 56;
+      const rxOut = 38.5 * 1.29;
+      const rzOut = 34.0 * 1.29;
+      const postGeo = new THREE.BoxGeometry(0.18, 1.1, 0.18);
+
+      for (let i = 0; i < railSegs; i++) {
+        const a1 = (i / railSegs) * Math.PI * 2;
+        const a2 = ((i + 1) / railSegs) * Math.PI * 2;
+        const x1 = Math.cos(a1) * rxOut;
+        const z1 = Math.sin(a1) * rzOut;
+        const x2 = Math.cos(a2) * rxOut;
+        const z2 = Math.sin(a2) * rzOut;
+        const mx = (x1 + x2) * 0.5;
+        const mz = (z1 + z2) * 0.5;
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const ang = Math.atan2(x2 - x1, z2 - z1);
+
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, len + 0.12), railMat);
+        rail.position.set(mx, 0.72, mz);
+        rail.rotation.y = ang;
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(x1, 0.55, z1);
+        grp.add(rail, post);
+      }
+
+      // 2b. Karın üstünden net görünen 3D Kırmızı-Beyaz Yarış Apex Bordürleri!
+      const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+      const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+      const curbSegs = 44;
+      const rxIn = 38.5 * 0.77;
+      const rzIn = 34.0 * 0.77;
+      for (let i = 0; i < curbSegs; i++) {
+        const a1 = (i / curbSegs) * Math.PI * 2;
+        const a2 = ((i + 1) / curbSegs) * Math.PI * 2;
+        const mx = Math.cos((a1 + a2) * 0.5) * rxIn;
+        const mz = Math.sin((a1 + a2) * 0.5) * rzIn;
+        // Orta bağlantı yolunun geçişlerini açık bırak
+        if (Math.abs(mx) < 8.0) continue;
+        const x1 = Math.cos(a1) * rxIn, z1 = Math.sin(a1) * rzIn;
+        const x2 = Math.cos(a2) * rxIn, z2 = Math.sin(a2) * rzIn;
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const ang = Math.atan2(x2 - x1, z2 - z1);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, len + 0.08), i % 2 === 0 ? curbRedMat : curbWhiteMat);
+        curb.position.set(mx, 0.16, mz);
+        curb.rotation.y = ang;
+        grp.add(curb);
+      }
+
+      // 3. Merkez Donut Adasında Dev Işıklı Festival Çam Ağacı!
+      const centerTree = new THREE.Group();
+      const pineMat = new THREE.MeshStandardMaterial({ color: 0x164030, roughness: 0.82 });
+      const snowMat = new THREE.MeshStandardMaterial({ color: 0xedf5fc, roughness: 0.72 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3322, roughness: 0.92 });
+      const bulbColors = [0xff595e, 0xffca3a, 0x38bdf8, 0xf472b6, 0x34d399];
+
+      const ctTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 2.2, 8), trunkMat);
+      ctTrunk.position.y = 1.1;
+      const cc1 = new THREE.Mesh(new THREE.ConeGeometry(3.5, 4.0, 10), pineMat);
+      cc1.position.y = 3.5;
+      cc1.castShadow = true;
+      const cc2 = new THREE.Mesh(new THREE.ConeGeometry(2.75, 3.6, 10), pineMat);
+      cc2.position.y = 5.8;
+      cc2.castShadow = true;
+      const cc3 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.0, 10), pineMat);
+      cc3.position.y = 7.9;
+      const ccCap = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.4, 10), snowMat);
+      ccCap.position.y = 9.2;
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      star.position.y = 10.4;
+      centerTree.add(ctTrunk, cc1, cc2, cc3, ccCap, star);
+
+      const bulbGeo = new THREE.SphereGeometry(0.17, 7, 7);
+      for (let k = 0; k < 32; k++) {
+        const t = k / 32;
+        const y = 2.2 + t * 7.2;
+        const rad = (1 - t) * 2.95 + 0.45;
+        const ang = k * 1.4;
+        const bulb = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: bulbColors[k % bulbColors.length] }));
+        bulb.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+        centerTree.add(bulb);
+        this.fairyLights.push({ mesh: bulb, phase: k * 0.55 });
+      }
+      grp.add(centerTree);
+      cols.push({ type: 'circle', x: 0, z: 0, r: 3.4 });
+
+      // 4. 4 Köşe Stadyum Projektör Kuleleri (Gece drift pistini aydınlatır!)
+      const haloTex = PT.createSoftDotTexture('rgba(220, 240, 255, 0.95)', 'rgba(180, 220, 255, 0.35)');
+      const towerSpots = [[-36, -32], [36, -32], [-36, 32], [36, 32]];
+      for (const [tx, tz] of towerSpots) {
+        const tg = new THREE.Group();
+        tg.position.set(tx, 0, tz);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 11.5, 8), postMat);
+        pole.position.y = 5.75;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 0.65), trussMat);
+        head.position.y = 11.6;
+        head.lookAt(0, 2, 0);
+        const lamps = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.8, 0.14), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+        lamps.position.set(0, 11.6, 0);
+        lamps.lookAt(0, 2, 0);
+
+        const haloMat = new THREE.SpriteMaterial({
+          map: haloTex,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.y = 11.6;
+        halo.scale.set(8.5, 8.5, 1);
+        this.lampHalos.push(haloMat);
+
+        const pl = new THREE.PointLight(0xe0f2fe, 0, 48, 1.4);
+        pl.position.set(tx * 0.85, 10.5, tz * 0.85);
+        grp.add(pl);
+        this.driftLights.push(pl);
+
+        tg.add(pole, head, lamps, halo);
+        grp.add(tg);
+        cols.push({ type: 'circle', x: tx, z: tz, r: 0.8 });
+      }
+
+      // 5. Ahşap Kış Seyirci Tribünleri (Kuzey ve Batı dış kenarlar)
+      const woodMat = new THREE.MeshStandardMaterial({ map: PT.createWoodPlanks(0x7c4d2b), roughness: 0.86 });
+      const buildGrandstand = (x, z, rotY) => {
+        const sg2 = new THREE.Group();
+        sg2.position.set(x, 0, z);
+        sg2.rotation.y = rotY;
+        for (let step = 0; step < 3; step++) {
+          const bench = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.9 + step * 0.8, 1.4), woodMat);
+          bench.position.set(0, (0.9 + step * 0.8) * 0.5, -step * 1.4);
+          bench.castShadow = true;
+          sg2.add(bench);
+        }
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.28, 5.2), snowMat);
+        canopy.position.set(0, 5.4, -1.2);
+        canopy.rotation.x = 0.14;
+        for (const px of [-6.2, 0, 6.2]) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 5.2, 0.26), postMat);
+          p.position.set(px, 2.6, -3.2);
+          sg2.add(p);
+        }
+        sg2.add(canopy);
+        grp.add(sg2);
+      };
+      buildGrandstand(0, -51, 0);
+      buildGrandstand(-53.5, 0, Math.PI * 0.5);
+
+      // 6. Pist Dışında Karlı Alp Çam Ormanı (InstancedMesh)
+      const treeSpots = [];
+      let seed = 9182;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let k = 0; k < 260 && treeSpots.length < 72; k++) {
+        const x = (rand() - 0.5) * 116;
+        const z = (rand() - 0.5) * 116;
+        if (this.snowSystem.classifyPoint(x, z, 'drift_track') !== 0) continue;
+        if (Math.hypot(x, z + 51) < 10 || Math.hypot(x + 53.5, z) < 10) continue;
+        let ok = true;
+        for (const p of treeSpots) {
+          if (Math.hypot(x - p.x, z - p.z) < 4.8) { ok = false; break; }
+        }
+        if (ok) treeSpots.push({ x, z, s: 0.85 + rand() * 0.65 });
+      }
+
+      const cnt = treeSpots.length;
+      const pineDark = new THREE.MeshStandardMaterial({ color: 0x1b4233, roughness: 0.88 });
+      const tTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.4, 2.0, 7), trunkMat, cnt);
+      const tLow = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 2.5, 9), pineDark, cnt);
+      const tMid = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 2.3, 9), pineMat, cnt);
+      const tTop = new THREE.InstancedMesh(new THREE.ConeGeometry(1.15, 2.0, 8), pineDark, cnt);
+      const tSnow = new THREE.InstancedMesh(new THREE.ConeGeometry(1.3, 1.1, 8), snowMat, cnt);
+      tLow.castShadow = true;
+
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < cnt; i++) {
+        const p = treeSpots[i];
+        const s = p.s;
+        dummy.scale.set(s, s, s);
+        dummy.rotation.set(0, i * 1.1, 0);
+        dummy.position.set(p.x, 1.0 * s, p.z);
+        dummy.updateMatrix(); tTrunk.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(p.x, 2.5 * s, p.z);
+        dummy.updateMatrix(); tLow.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(p.x, 4.1 * s, p.z);
+        dummy.updateMatrix(); tMid.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(p.x, 5.5 * s, p.z);
+        dummy.updateMatrix(); tTop.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(p.x, 6.2 * s, p.z);
+        dummy.updateMatrix(); tSnow.setMatrixAt(i, dummy.matrix);
+        cols.push({ type: 'circle', x: p.x, z: p.z, r: 0.95 * s });
+      }
+      grp.add(tTrunk, tLow, tMid, tTop, tSnow);
     }
 
     update(dt, timeSec) {
@@ -676,9 +962,13 @@
     }
 
     setLightingMode(mode) {
+      this._lastLightingMode = mode;
       const winIntensity = mode === 'night' ? 1.65 : (mode === 'sunset' ? 1.15 : 0.35);
       const haloOpacity = mode === 'night' ? 0.92 : (mode === 'sunset' ? 0.6 : 0.14);
       const lampIntensity = mode === 'night' ? 2.0 : (mode === 'sunset' ? 1.0 : 0);
+      const driftLampIntensity = this.mapId === 'drift_track'
+        ? (mode === 'night' ? 2.4 : (mode === 'sunset' ? 1.3 : 0.2))
+        : 0;
 
       for (const mat of this.windowMaterials) {
         mat.emissiveIntensity = winIntensity;
@@ -687,7 +977,10 @@
         h.opacity = haloOpacity;
       }
       for (const light of this.lampLights) {
-        light.intensity = lampIntensity;
+        light.intensity = this.mapId === 'village' ? lampIntensity : 0;
+      }
+      for (const dl of this.driftLights) {
+        dl.intensity = driftLampIntensity;
       }
     }
 

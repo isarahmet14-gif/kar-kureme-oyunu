@@ -10,6 +10,7 @@
       this.winShown = false;
       this.elapsedTime = 0;
       this.totalTime = 0;
+      this.mapId = 'village'; // 'village' | 'drift_track'
       this.lightingMode = 'sunset'; // Altın saat gün batımı ile çarpıcı ilk izlenim!
 
       // Kamera durumu
@@ -52,6 +53,9 @@
       this.physics = new window.PhysicsWorld(this.scene);
       this.truck = new window.SnowplowTruck(this.scene);
       this.sound = new window.SoundEngine();
+      this.fireworks = new window.FireworkSystem(this.scene, () => {
+        this.sound.playFireworkPop();
+      });
 
       this._initUI();
       this._initInput();
@@ -187,6 +191,7 @@
       this.ui = {
         hud: document.getElementById('hud'),
         toast: document.getElementById('toast'),
+        driftMapPrompt: document.getElementById('drift-map-prompt'),
         startOverlay: document.getElementById('start-overlay'),
         winOverlay: document.getElementById('win-overlay'),
         percentText: document.getElementById('percent-text'),
@@ -211,6 +216,22 @@
 
       document.getElementById('btn-start').addEventListener('click', () => {
         this.startGame();
+      });
+
+      document.querySelectorAll('.map-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.switchMap(btn.dataset.map);
+          btn.blur();
+        });
+      });
+
+      document.getElementById('btn-prompt-go-drift').addEventListener('click', () => {
+        this.ui.driftMapPrompt.classList.add('hidden');
+        this.switchMap('drift_track');
+      });
+
+      document.getElementById('btn-prompt-stay').addEventListener('click', () => {
+        this.ui.driftMapPrompt.classList.add('hidden');
       });
 
       document.querySelectorAll('.cam-btn').forEach((btn) => {
@@ -379,10 +400,48 @@
       this.showToast('🚜 Kış ekibi hazır! Konilere ve kardan adamlara dikkat!', 3200);
     }
 
+    switchMap(mapId) {
+      if (mapId !== 'village' && mapId !== 'drift_track') return;
+      this.mapId = mapId;
+      this.ui.driftMapPrompt.classList.add('hidden');
+
+      document.querySelectorAll('.map-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.map === mapId);
+      });
+
+      this.snowSystem.setMap(mapId);
+      this.world.setMap(mapId);
+      this.physics.setMap(mapId);
+      this.truck.reset(mapId);
+      this.elapsedTime = 0;
+      this.winShown = false;
+      this.ui.winOverlay.classList.add('hidden');
+
+      if (mapId === 'drift_track') {
+        // Drift Pistinde havai fişekler, gece atmosferi, arka drift kamerası ve drift modu otomatik açılır!
+        this.fireworks.setActive(true);
+        this._applyAtmosphere('night');
+        this.setCameraMode('chase');
+        this.showToast('🏁 Kar Drift Pisti! Havai fişekler altında W+A/D ve Shift ile yanla!', 3400);
+      } else {
+        this.fireworks.setActive(false);
+        this._applyAtmosphere('sunset');
+        this.showToast('🏘️ Kış Kasabası haritasına dönüldü!', 2200);
+      }
+
+      this._updateBladeUI();
+      this._updateSaltUI();
+      this._updateDriftUI();
+      this._updateAngleUI();
+      this._snapCameraToTruck();
+      this._renderMinimap();
+      this._updateHUD();
+    }
+
     resetGame() {
       this.snowSystem.resetSnow();
       this.physics.resetAll();
-      this.truck.reset();
+      this.truck.reset(this.mapId);
       this.elapsedTime = 0;
       this.winShown = false;
       this.ui.winOverlay.classList.add('hidden');
@@ -409,6 +468,22 @@
       this.camera.fov = mode === 'cab' ? 68 : (mode === 'chase' ? 58 : 50);
       this.camera.updateProjectionMatrix();
 
+      document.querySelectorAll('.map-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.switchMap(btn.dataset.map);
+          btn.blur();
+        });
+      });
+
+      document.getElementById('btn-prompt-go-drift').addEventListener('click', () => {
+        this.ui.driftMapPrompt.classList.add('hidden');
+        this.switchMap('drift_track');
+      });
+
+      document.getElementById('btn-prompt-stay').addEventListener('click', () => {
+        this.ui.driftMapPrompt.classList.add('hidden');
+      });
+
       document.querySelectorAll('.cam-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.cam === mode);
       });
@@ -431,6 +506,11 @@
     toggleDrift() {
       const on = this.truck.toggleDrift();
       this._updateDriftUI();
+      if (on && this.mapId === 'village') {
+        this.ui.driftMapPrompt.classList.remove('hidden');
+      } else {
+        this.ui.driftMapPrompt.classList.add('hidden');
+      }
       this.showToast(on ? '🏎️ Kar Drifti aktif — W+A/D ile geniş yanla, Shift ile el freni!' : '🏎️ Drift Modu kapatıldı', 2800);
     }
 
@@ -683,6 +763,7 @@
 
       this.sky.update(this.totalTime, this.truck.position);
       this.world.update(dt, this.totalTime);
+      this.fireworks.update(dt);
       this.snowSystem.update(dt, this.truck.position.x, this.truck.position.z);
       this._updateCamera(dt);
 

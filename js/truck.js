@@ -528,10 +528,17 @@
       this.bladePivot.add(bladeMid, bladeTop, bladeBot, scraper, backStrip);
     }
 
-    reset() {
-      this.position.set(0, 0, 26);
-      this.heading = Math.PI;
-      this.travelHeading = Math.PI;
+    reset(mapId = 'village') {
+      if (mapId === 'drift_track') {
+        // Start / Finiş Drift Kemerinin hemen altında, geniş oval viraja dönük başla!
+        this.position.set(0, 0, 34);
+        this.heading = Math.PI * 0.5;
+        this.travelHeading = Math.PI * 0.5;
+      } else {
+        this.position.set(0, 0, 26);
+        this.heading = Math.PI;
+        this.travelHeading = Math.PI;
+      }
       this.driftAngle = 0;
       this.driftAngleVel = 0;
       this.vx = 0;
@@ -539,10 +546,10 @@
       this.speed = 0;
       this.lateralSlip = 0;
       this.steerAngle = 0;
-      this.bladeDown = true;
+      this.bladeDown = mapId !== 'drift_track';
       this.bladeAngleMode = 1;
       this.saltOn = false;
-      this.driftMode = false;
+      this.driftMode = mapId === 'drift_track';
       this.suspPitch = 0;
       this.suspRoll = 0;
       this.suspBounce = 0;

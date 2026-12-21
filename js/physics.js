@@ -51,10 +51,27 @@
   class PhysicsWorld {
     constructor(scene) {
       this.scene = scene;
-      this.bodies = [];
-      this.snowmen = [];       // Parçalanabilir kardan adamlar
-      this.icePatches = [];    // Kaygan kara buz yamaları
-      this.events = [];        // Ana döngünün okuyacağı olaylar (ses + bildirim)
+      this.mapId = 'village';
+
+      this.villageGroup = new THREE.Group();
+      this.driftGroup = new THREE.Group();
+      this.driftGroup.visible = false;
+      this.scene.add(this.villageGroup, this.driftGroup);
+
+      this.villageBodies = [];
+      this.villageSnowmen = [];
+      this.villageIce = [];
+
+      this.driftBodies = [];
+      this.driftSnowmen = [];
+      this.driftIce = [];
+      this._driftBuilt = false;
+
+      this.bodies = this.villageBodies;
+      this.snowmen = this.villageSnowmen;
+      this.icePatches = this.villageIce;
+
+      this.events = [];
       this.knockedCount = 0;
 
       this._tmpQuat = new THREE.Quaternion();
@@ -63,6 +80,27 @@
       this._buildInteractiveProps();
       this._buildDestructibleSnowmen();
       this._buildIcePatches();
+    }
+
+    setMap(mapId) {
+      this.mapId = mapId;
+      if (mapId === 'drift_track' && !this._driftBuilt) {
+        this._buildDriftTrackProps();
+        this._driftBuilt = true;
+      }
+      this.villageGroup.visible = mapId === 'village';
+      this.driftGroup.visible = mapId === 'drift_track';
+
+      if (mapId === 'drift_track') {
+        this.bodies = this.driftBodies;
+        this.snowmen = this.driftSnowmen;
+        this.icePatches = this.driftIce;
+      } else {
+        this.bodies = this.villageBodies;
+        this.snowmen = this.villageSnowmen;
+        this.icePatches = this.villageIce;
+      }
+      this.resetAll();
     }
 
     _pushEvent(type, payload) {
@@ -105,8 +143,8 @@
         stripe.position.y = 0.06;
         g.add(base, cone, stripe);
         g.position.set(x, 0.42, z);
-        this.scene.add(g);
-        this.bodies.push(new DynamicBody(g, {
+        this.villageGroup.add(g);
+        this.villageBodies.push(new DynamicBody(g, {
           kind: 'cone',
           sound: 'plastic',
           mass: 0.45,
@@ -136,8 +174,8 @@
         frame2.position.y = -size * 0.38;
         g.add(box, frame1, frame2);
         g.position.set(x, y, z);
-        this.scene.add(g);
-        this.bodies.push(new DynamicBody(g, {
+        this.villageGroup.add(g);
+        this.villageBodies.push(new DynamicBody(g, {
           kind: 'crate',
           sound: 'wood',
           mass: 1.35,
@@ -174,8 +212,8 @@
         band2.position.y = -0.28;
         g.add(cyl, band1, band2);
         g.position.set(x, 0.58, z);
-        this.scene.add(g);
-        this.bodies.push(new DynamicBody(g, {
+        this.villageGroup.add(g);
+        this.villageBodies.push(new DynamicBody(g, {
           kind: 'barrel',
           sound: 'metal',
           mass: 1.9,
@@ -208,8 +246,8 @@
         g.add(seat, back, legL, legR);
         g.position.set(x, 0.52, z);
         g.rotation.y = rotY;
-        this.scene.add(g);
-        this.bodies.push(new DynamicBody(g, {
+        this.villageGroup.add(g);
+        this.villageBodies.push(new DynamicBody(g, {
           kind: 'bench',
           sound: 'wood',
           mass: 3.4,
@@ -235,8 +273,8 @@
         g.add(post, box);
         g.position.set(x, 0.65, z);
         g.rotation.y = rotY;
-        this.scene.add(g);
-        this.bodies.push(new DynamicBody(g, {
+        this.villageGroup.add(g);
+        this.villageBodies.push(new DynamicBody(g, {
           kind: 'mailbox',
           sound: 'metal',
           mass: 0.9,
@@ -275,7 +313,7 @@
         const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 10), snowMat);
         b1.position.set(sp.x, 0.72, sp.z);
         b1.castShadow = true;
-        this.scene.add(b1);
+        this.villageGroup.add(b1);
         const body1 = new DynamicBody(b1, {
           kind: 'snowball', sound: 'snow', mass: 1.6, radius: 0.72, halfHeight: 0.72, restitution: 0.35, friction: 0.89
         });
@@ -293,7 +331,7 @@
         btn2.position.set(0, -0.1, 0.5);
         b2Group.add(b2, scarf, btn1, btn2);
         b2Group.position.set(sp.x, 1.68, sp.z);
-        this.scene.add(b2Group);
+        this.villageGroup.add(b2Group);
         const body2 = new DynamicBody(b2Group, {
           kind: 'snowball', sound: 'snow', mass: 1.0, radius: 0.52, halfHeight: 0.52, restitution: 0.42, friction: 0.9
         });
@@ -315,14 +353,14 @@
         topHat.position.y = 0.56;
         b3Group.add(b3, nose, eyeL, eyeR, brim, topHat);
         b3Group.position.set(sp.x, 2.38, sp.z);
-        this.scene.add(b3Group);
+        this.villageGroup.add(b3Group);
         const body3 = new DynamicBody(b3Group, {
           kind: 'snowball', sound: 'snow', mass: 0.55, radius: 0.38, halfHeight: 0.38, restitution: 0.48, friction: 0.91
         });
 
         parts.push(body1, body2, body3);
-        this.bodies.push(body1, body2, body3);
-        this.snowmen.push({
+        this.villageBodies.push(body1, body2, body3);
+        this.villageSnowmen.push({
           x: sp.x,
           z: sp.z,
           intact: true,
@@ -356,17 +394,94 @@
         const mesh = new THREE.Mesh(geo, mat);
         mesh.scale.set(spec.rx, 1, spec.rz);
         mesh.position.set(spec.x, 0.032, spec.z);
-        this.scene.add(mesh);
+        this.villageGroup.add(mesh);
 
-        this.icePatches.push({
+        this.villageIce.push({
           x: spec.x,
           z: spec.z,
           rx: spec.rx,
           rz: spec.rz,
-          melt: 0, // 0 = tam buz, 1 = tamamen eridi
+          melt: 0,
           mesh,
           mat
         });
+      }
+    }
+
+    // === KAR DRİFT PİSTİ FİZİKSEL NESNELERİ (Apex Konileri, Lastik Bariyerler, Kardan Adamlar, Buz Virajları) ===
+    _buildDriftTrackProps() {
+      const grp = this.driftGroup;
+      const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.42 });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const darkBaseMat = new THREE.MeshLambertMaterial({ color: 0x1e242b });
+      const redTireMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.85 });
+      const whiteTireMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+
+      // 1. İç ve dış viraj kenarlarında 16 drift apex konisi
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + 0.2;
+        const useInner = i % 2 === 0;
+        const rx = useInner ? 38.5 * 0.80 : 38.5 * 1.19;
+        const rz = useInner ? 34.0 * 0.80 : 34.0 * 1.19;
+        const x = Math.cos(ang) * rx;
+        const z = Math.sin(ang) * rz;
+
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.56), darkBaseMat);
+        base.position.y = -0.36;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 10), coneMat);
+        cone.position.y = 0.02;
+        cone.castShadow = true;
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.16, 0.14, 10), stripeMat);
+        stripe.position.y = 0.06;
+        g.add(base, cone, stripe);
+        g.position.set(x, 0.42, z);
+        grp.add(g);
+        this.driftBodies.push(new DynamicBody(g, {
+          kind: 'cone', sound: 'plastic', mass: 0.45, radius: 0.36, halfHeight: 0.4, restitution: 0.45, friction: 0.84
+        }));
+      }
+
+      // 2. Kırmızı-Beyaz Yarış Lastik Bariyerleri (çarpınca yuvarlanır!)
+      const tireGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.42, 14);
+      const tireSpots = [
+        [-45, -16], [-46, -14.8], [45, 16], [46, 14.8],
+        [-22, 41], [-20.8, 41.5], [22, -41], [20.8, -41.5],
+        [-18, -14], [18, 14]
+      ];
+      tireSpots.forEach(([tx, tz], idx) => {
+        const mesh = new THREE.Mesh(tireGeo, idx % 2 === 0 ? redTireMat : whiteTireMat);
+        mesh.position.set(tx, 0.38, tz);
+        mesh.castShadow = true;
+        grp.add(mesh);
+        this.driftBodies.push(new DynamicBody(mesh, {
+          kind: 'barrel', sound: 'plastic', mass: 1.2, radius: 0.56, halfHeight: 0.35, restitution: 0.5, friction: 0.86
+        }));
+      });
+
+      // 3. Pist ortasında 2 buzlu ekstra kaygan viraj bölgesi
+      const iceSpecs = [
+        { x: -38.5, z: 0, rx: 5.5, rz: 9.5 },
+        { x: 38.5, z: 0, rx: 5.5, rz: 9.5 }
+      ];
+      for (const spec of iceSpecs) {
+        const geo = new THREE.CircleGeometry(1, 20);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x7dd3fc,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.18,
+          roughness: 0.08,
+          metalness: 0.35,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.scale.set(spec.rx, 1, spec.rz);
+        mesh.position.set(spec.x, 0.032, spec.z);
+        grp.add(mesh);
+        this.driftIce.push({ x: spec.x, z: spec.z, rx: spec.rx, rz: spec.rz, melt: 0, mesh, mat });
       }
     }
 
