@@ -23,7 +23,8 @@
         forward: false,
         backward: false,
         left: false,
-        right: false
+        right: false,
+        handbrake: false
       };
 
       this._vPos = new THREE.Vector3();
@@ -295,6 +296,10 @@
           case 'ArrowRight':
             this.input.right = true;
             break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            this.input.handbrake = true;
+            break;
           case 'Space':
             e.preventDefault();
             if (!e.repeat) this.toggleBlade();
@@ -344,6 +349,10 @@
           case 'ArrowRight':
             this.input.right = false;
             break;
+          case 'ShiftLeft':
+          case 'ShiftRight':
+            this.input.handbrake = false;
+            break;
         }
       });
 
@@ -357,6 +366,7 @@
         this.input.backward = false;
         this.input.left = false;
         this.input.right = false;
+        this.input.handbrake = false;
       });
     }
 
@@ -421,7 +431,7 @@
     toggleDrift() {
       const on = this.truck.toggleDrift();
       this._updateDriftUI();
-      this.showToast(on ? '🏎️ Drift Modu aktif — virajlarda yanla!' : '🏎️ Drift Modu kapatıldı', 2200);
+      this.showToast(on ? '🏎️ Kar Drifti aktif — W+A/D ile geniş yanla, Shift ile el freni!' : '🏎️ Drift Modu kapatıldı', 2800);
     }
 
     setBladeAngle(mode) {
@@ -505,8 +515,15 @@
         this.camera.position.copy(this.camPosSmooth);
         this.camera.lookAt(this.camLookSmooth);
       } else {
-        this._vPos.set(p.x - fwdX * 10.5, 5.1, p.z - fwdZ * 10.5);
-        this._vLook.set(p.x + fwdX * 5.0, 1.5, p.z + fwdZ * 5.0);
+        // Drift Modunda kamera aracın burnuna değil gidiş yayına bakar -> 45°-55° yanlama açısı net görünür!
+        const camHeading = this.truck.driftMode
+          ? this.truck.heading - this.truck.driftAngle * 0.72
+          : this.truck.heading;
+        const cFwdX = Math.sin(camHeading);
+        const cFwdZ = Math.cos(camHeading);
+
+        this._vPos.set(p.x - cFwdX * 10.8, 4.8, p.z - cFwdZ * 10.8);
+        this._vLook.set(p.x + cFwdX * 4.5, 1.4, p.z + cFwdZ * 4.5);
 
         this.camPosSmooth.lerp(this._vPos, smooth);
         this.camLookSmooth.lerp(this._vLook, smooth);
@@ -546,10 +563,11 @@
       this.ui.volumeText.textContent = `${Math.round(this.snowSystem.totalPlowedVolume)} m³`;
       this.ui.speedText.textContent = String(this.truck.getSpeedKmh());
 
-      // Yüzey tutuş etiketi (Drift / Buz / Kar / Asfalt)
+      // Yüzey tutuş etiketi (Drift Açısı / Buz / Kar / Asfalt)
       const snowUnder = this.snowSystem.getSnowDepthAt(this.truck.position.x, this.truck.position.z);
-      if (this.truck.driftMode && this.truck.lateralSlip > 1.6) {
-        this.ui.surfaceTag.textContent = '🏎️ Drift!';
+      const driftDeg = Math.round(Math.abs(this.truck.driftAngle || 0) * (180 / Math.PI));
+      if (this.truck.driftMode && driftDeg >= 10) {
+        this.ui.surfaceTag.textContent = `🏎️ Drift ${driftDeg}°`;
         this.ui.surfaceTag.className = 'surface-tag drift';
       } else if (this.truck.onIce) {
         this.ui.surfaceTag.textContent = '🧊 Buz!';

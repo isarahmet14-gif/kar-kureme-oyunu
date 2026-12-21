@@ -662,6 +662,26 @@
       this.sprayPoints.geometry.attributes.position.needsUpdate = true;
     }
 
+    // Drift sırasında arka tekerleklerden alçak, yoğun pudra kar sisi (BMW kar drifti efekti!)
+    emitDriftMist(x, y, z, sideX, sideZ, backX, backZ, intensity, count) {
+      const posArr = this.sprayPoints.geometry.attributes.position.array;
+      for (let k = 0; k < count; k++) {
+        const idx = this.sprayCursor;
+        this.sprayCursor = (this.sprayCursor + 1) % this.sprayCount;
+
+        posArr[idx * 3] = x + (Math.random() - 0.5) * 0.55;
+        posArr[idx * 3 + 1] = y + Math.random() * 0.25;
+        posArr[idx * 3 + 2] = z + (Math.random() - 0.5) * 0.55;
+
+        const spread = 0.8 + Math.random() * 2.2;
+        this.sprayVel[idx * 3] = (backX * (2.5 + Math.random() * 2.4) + sideX * spread) * intensity;
+        this.sprayVel[idx * 3 + 1] = (1.1 + Math.random() * 1.6) * intensity;
+        this.sprayVel[idx * 3 + 2] = (backZ * (2.5 + Math.random() * 2.4) + sideZ * spread) * intensity;
+        this.sprayLife[idx] = 0.42 + Math.random() * 0.36;
+      }
+      this.sprayPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
     // Arka tuz serpiciden etrafa tuz püskürtür
     emitSalt(x, y, z, fwdX, fwdZ, count) {
       const posArr = this.saltPoints.geometry.attributes.position.array;

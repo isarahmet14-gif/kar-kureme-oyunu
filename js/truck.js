@@ -35,6 +35,9 @@
       // 2D gerçekçi hız vektörü & kayma (drift) fiziği
       this.position = new THREE.Vector3(0, 0, 26);
       this.heading = Math.PI;
+      this.travelHeading = Math.PI;
+      this.driftAngle = 0;       // Sinematik kar drifti yanlama açısı (rad)
+      this.driftAngleVel = 0;
       this.vx = 0;
       this.vz = 0;
       this.speed = 0;          // ileri bileşen (m/s)
@@ -528,6 +531,9 @@
     reset() {
       this.position.set(0, 0, 26);
       this.heading = Math.PI;
+      this.travelHeading = Math.PI;
+      this.driftAngle = 0;
+      this.driftAngleVel = 0;
       this.vx = 0;
       this.vz = 0;
       this.speed = 0;
@@ -556,6 +562,14 @@
 
     toggleDrift() {
       this.driftMode = !this.driftMode;
+      if (this.driftMode) {
+        this.travelHeading = this.heading;
+        this.driftAngle = 0;
+        this.driftAngleVel = 0;
+      } else {
+        this.driftAngle = 0;
+        this.driftAngleVel = 0;
+      }
       return this.driftMode;
     }
 
@@ -625,64 +639,132 @@
       const isBraking = (throttle < 0 && vFwd > 0.4) || (throttle > 0 && vFwd < -0.4);
       this.tailMat.color.setHex(isBraking ? 0xff2a2a : 0x991b1b);
 
-      // Yüzeye göre çekiş ve yanal tutuş (Buzda veya Drift Modunda belirgin yanlama!)
-      const gripMult = this.onIce ? (this.saltOn ? 0.45 : 0.24) : (snowUnder > 0.16 ? 0.68 : 1.0);
-      let lateralGrip = this.onIce ? (this.saltOn ? 2.8 : 1.45) : (snowUnder > 0.16 ? 5.2 : 10.5);
+      let newFwdX = fwdX;
+      let newFwdZ = fwdZ;
+      let newRightX = rightX;
+      let newRightZ = rightZ;
+
       if (this.driftMode) {
-        lateralGrip = this.onIce ? 0.95 : (snowUnder > 0.16 ? 1.65 : 2.15);
-      }
+        // === SİNEMATİK KAR DRİFTİ FİZİĞİ (BMW Kar Drifti tarzı: geniş 45°-55° pürüzsüz yanlama + ters kontra) ===
+        let travelSpd = Math.hypot(this.vx, this.vz);
+        const movingDir = (this.vx * Math.sin(this.travelHeading) + this.vz * Math.cos(this.travelHeading)) >= -0.05 ? 1 : -1;
+        let signedTravel = travelSpd * movingDir;
 
-      const driftSpeedBoost = this.driftMode ? 1.28 : 1.0;
-      const effectiveMaxFwd = (this.bladeDown
-        ? T.maxForwardSpeed * (1 - Math.min(0.28, snowAhead * 0.25))
-        : T.maxForwardSpeed) * driftSpeedBoost;
+        const maxDriftSpd = (this.bladeDown
+          ? T.maxForwardSpeed * (1 - Math.min(0.18, snowAhead * 0.16))
+          : T.maxForwardSpeed) * 1.42;
 
-      if (throttle > 0) {
-        if (vFwd < 0) {
-          vFwd = Math.min(0, vFwd + T.brakeDecel * gripMult * dt);
+        if (throttle > 0) {
+          if (signedTravel < 0) {
+            signedTravel = Math.min(0, signedTravel + T.brakeDecel * dt);
+          } else {
+            signedTravel = Math.min(maxDriftSpd, signedTravel + T.accel * 1.45 * dt);
+          }
+        } else if (throttle < 0) {
+          if (signedTravel > 0) {
+            signedTravel = Math.max(0, signedTravel - T.brakeDecel * 0.85 * dt);
+          } else {
+            signedTravel = Math.max(-T.maxReverseSpeed, signedTravel - T.accel * 0.85 * dt);
+          }
         } else {
-          vFwd = Math.min(effectiveMaxFwd, vFwd + T.accel * (this.driftMode ? 1.25 : 1.0) * (0.55 + 0.45 * gripMult) * dt);
+          const drag = 1.85;
+          if (Math.abs(signedTravel) <= drag * dt) signedTravel = 0;
+          else signedTravel -= Math.sign(signedTravel) * drag * dt;
         }
-      } else if (throttle < 0) {
-        if (vFwd > 0) {
-          vFwd = Math.max(0, vFwd - T.brakeDecel * gripMult * dt);
-        } else {
-          vFwd = Math.max(-T.maxReverseSpeed, vFwd - T.accel * 0.72 * gripMult * dt);
+
+        const absSpd = Math.abs(signedTravel);
+        const dirSign = signedTravel >= 0 ? 1 : -1;
+        const spdNorm = Math.min(1, absSpd / 5.0);
+
+        // Viraj yayını takip eden akıcı hareket yönü (travelHeading)
+        if (absSpd > 0.15) {
+          const curveRate = input.handbrake ? 2.15 : 1.75;
+          this.travelHeading += this.steerAngle * curveRate * spdNorm * dirSign * dt;
         }
+
+        // Geniş, kesintisiz 45°-53° yanlama açısı (gaz + direksiyon veya Shift el freniyle anında açılır)
+        let targetDrift = 0;
+        if (absSpd > 2.2 && dirSign > 0) {
+          const steerRatio = this.steerAngle / T.maxSteerAngle;
+          const handbrakeBoost = input.handbrake ? 0.94 : 0.84; // ~48°-54°
+          const throttleFactor = throttle > 0 ? 1.0 : 0.62;
+          targetDrift = steerRatio * handbrakeBoost * throttleFactor * Math.min(1, (absSpd - 1.5) / 6.5);
+        }
+
+        // Yumuşak yaylı geçiş: arkayı akıcı savurur, kontrada S-drift yapar, bırakınca pürüzsüz toplar
+        const isBuilding = Math.abs(targetDrift) > Math.abs(this.driftAngle) && Math.sign(targetDrift) === Math.sign(this.driftAngle || targetDrift);
+        const stiffness = isBuilding ? 18.0 : 12.0;
+        const damping = 6.2;
+        this.driftAngleVel += ((targetDrift - this.driftAngle) * stiffness - this.driftAngleVel * damping) * dt;
+        this.driftAngle += this.driftAngleVel * dt;
+        this.driftAngle = Math.max(-0.96, Math.min(0.96, this.driftAngle));
+
+        // Gövde yönü = hareket yönü + drift açısı (burun viraj içine, arka dışa savrulur!)
+        this.heading = this.travelHeading + this.driftAngle;
+
+        this.vx = Math.sin(this.travelHeading) * signedTravel;
+        this.vz = Math.cos(this.travelHeading) * signedTravel;
+        this.speed = signedTravel * Math.cos(this.driftAngle);
+        this.lateralSlip = Math.abs(signedTravel * Math.sin(this.driftAngle));
+
+        newFwdX = Math.sin(this.heading);
+        newFwdZ = Math.cos(this.heading);
+        newRightX = -newFwdZ;
+        newRightZ = newFwdX;
       } else {
-        const bladeDownFactor = 1 - this.bladeHeight;
-        const drag = (this.onIce ? 1.1 : (this.driftMode ? 2.1 : T.coastDrag)) + (bladeDownFactor > 0.5 ? snowAhead * T.snowDragFactor * 4.2 : 0);
-        if (Math.abs(vFwd) <= drag * dt) {
-          vFwd = 0;
+        // === STANDART GERÇEKÇİ KAR KÜREME FİZİĞİ ===
+        const gripMult = this.onIce ? (this.saltOn ? 0.45 : 0.24) : (snowUnder > 0.16 ? 0.68 : 1.0);
+        const lateralGrip = this.onIce ? (this.saltOn ? 2.8 : 1.45) : (snowUnder > 0.16 ? 5.2 : 10.5);
+
+        const effectiveMaxFwd = this.bladeDown
+          ? T.maxForwardSpeed * (1 - Math.min(0.28, snowAhead * 0.25))
+          : T.maxForwardSpeed;
+
+        if (throttle > 0) {
+          if (vFwd < 0) {
+            vFwd = Math.min(0, vFwd + T.brakeDecel * gripMult * dt);
+          } else {
+            vFwd = Math.min(effectiveMaxFwd, vFwd + T.accel * (0.55 + 0.45 * gripMult) * dt);
+          }
+        } else if (throttle < 0) {
+          if (vFwd > 0) {
+            vFwd = Math.max(0, vFwd - T.brakeDecel * gripMult * dt);
+          } else {
+            vFwd = Math.max(-T.maxReverseSpeed, vFwd - T.accel * 0.72 * gripMult * dt);
+          }
         } else {
-          vFwd -= Math.sign(vFwd) * drag * dt;
+          const bladeDownFactor = 1 - this.bladeHeight;
+          const drag = (this.onIce ? 1.1 : T.coastDrag) + (bladeDownFactor > 0.5 ? snowAhead * T.snowDragFactor * 4.2 : 0);
+          if (Math.abs(vFwd) <= drag * dt) {
+            vFwd = 0;
+          } else {
+            vFwd -= Math.sign(vFwd) * drag * dt;
+          }
         }
+
+        const prevHeading = this.heading;
+        if (Math.abs(vFwd) > 0.12) {
+          const speedNorm = Math.min(1, Math.abs(vFwd) / 5.5);
+          const dirSign = vFwd >= 0 ? 1 : -1;
+          const turnGrip = this.onIce ? 0.62 : 1.0;
+          this.heading += this.steerAngle * T.turnSpeed * speedNorm * dirSign * turnGrip * dt;
+        }
+
+        newFwdX = Math.sin(this.heading);
+        newFwdZ = Math.cos(this.heading);
+        newRightX = -newFwdZ;
+        newRightZ = newFwdX;
+
+        const dHeading = this.heading - prevHeading;
+        vLat -= vFwd * Math.sin(dHeading) * (this.onIce ? 1.15 : 0.85);
+        vLat *= Math.exp(-lateralGrip * dt);
+
+        this.vx = newFwdX * vFwd + newRightX * vLat;
+        this.vz = newFwdZ * vFwd + newRightZ * vLat;
+        this.speed = vFwd;
+        this.lateralSlip = Math.abs(vLat);
+        this.travelHeading = this.heading;
       }
-
-      // 3. Yön değiştirme (Buzda geniş, Drift Modunda kıvrak dönüş)
-      const prevHeading = this.heading;
-      if (Math.abs(vFwd) > 0.12) {
-        const speedNorm = Math.min(1, Math.abs(vFwd) / 5.5);
-        const dirSign = vFwd >= 0 ? 1 : -1;
-        const turnGrip = this.onIce ? 0.62 : (this.driftMode ? 1.28 : 1.0);
-        this.heading += this.steerAngle * T.turnSpeed * speedNorm * dirSign * turnGrip * dt;
-      }
-
-      // Yeni yön vektörüne göre yanal kaymayı sönümle (gerçekçi drift dinamiği!)
-      const newFwdX = Math.sin(this.heading);
-      const newFwdZ = Math.cos(this.heading);
-      const newRightX = -newFwdZ;
-      const newRightZ = newFwdX;
-
-      // Yön döndükçe eski dünya hızının bir kısmı yanal hıza dönüşür -> drift hissi!
-      const dHeading = this.heading - prevHeading;
-      vLat -= vFwd * Math.sin(dHeading) * (this.onIce ? 1.15 : (this.driftMode ? 1.35 : 0.85));
-      vLat *= Math.exp(-lateralGrip * dt);
-
-      this.vx = newFwdX * vFwd + newRightX * vLat;
-      this.vz = newFwdZ * vFwd + newRightZ * vLat;
-      this.speed = vFwd;
-      this.lateralSlip = Math.abs(vLat);
 
       // 4. Konum ve statik bina/ağaç çarpışması
       this.position.x += this.vx * dt;
@@ -699,12 +781,13 @@
         this.speed *= 0.35;
       }
 
-      // 5. Yay-amortisör süspansiyon simülasyonu (ivme -> pitch, viraj -> roll)
+      // 5. Yay-amortisör süspansiyon simülasyonu (Drift Modunda videodaki gibi daha oturaklı/düz gövde!)
       const accelVal = (this.speed - this._lastSpeed) / Math.max(0.008, dt);
       this._lastSpeed = this.speed;
 
-      const targetPitch = Math.max(-0.065, Math.min(0.07, -accelVal * 0.0024));
-      const targetRoll = Math.max(-0.085, Math.min(0.085, -this.steerAngle * Math.min(1, Math.abs(this.speed) / 11) * 0.095));
+      const rollScale = this.driftMode ? 0.45 : 1.0;
+      const targetPitch = Math.max(-0.065, Math.min(0.07, -accelVal * 0.0024 * rollScale));
+      const targetRoll = Math.max(-0.085, Math.min(0.085, -this.steerAngle * Math.min(1, Math.abs(this.speed) / 11) * 0.095 * rollScale));
 
       // Harmonik yay fiziği (k = sertlik, c = sönümleme)
       const springK = 52;
@@ -744,18 +827,25 @@
       }
       this.plowingIntensity += ((clearedNow > 0.05 ? Math.min(1, clearedNow * 0.25) : 0) - this.plowingIntensity) * Math.min(1, dt * 10);
 
-      // 7. Karda lastik izi bırakma ve driftte arka tekerlekten kar savurması!
+      // 7. Karda lastik izi bırakma ve driftte arka tekerleklerden pudra kar sisi püskürtme!
       this._trackTimer += dt;
-      if (this._trackTimer >= 0.06 && Math.hypot(this.vx, this.vz) > 1.2) {
+      if (this._trackTimer >= 0.045 && Math.hypot(this.vx, this.vz) > 1.2) {
         this._trackTimer = 0;
         const rearX = this.position.x - newFwdX * 1.55;
         const rearZ = this.position.z - newFwdZ * 1.55;
         snowSystem.stampTireTrack(rearX + newRightX * 1.12, rearZ + newRightZ * 1.12);
         snowSystem.stampTireTrack(rearX - newRightX * 1.12, rearZ - newRightZ * 1.12);
 
-        if (this.driftMode && this.lateralSlip > 1.8) {
-          snowSystem.emitBurst(rearX + newRightX * 1.1, 0.25, rearZ + newRightZ * 1.1, 2);
-          snowSystem.emitBurst(rearX - newRightX * 1.1, 0.25, rearZ - newRightZ * 1.1, 2);
+        if (this.driftMode && Math.abs(this.driftAngle) > 0.16 && Math.hypot(this.vx, this.vz) > 2.5) {
+          const frontX = this.position.x + newFwdX * 1.65;
+          const frontZ = this.position.z + newFwdZ * 1.65;
+          snowSystem.stampTireTrack(frontX + newRightX * 1.12, frontZ + newRightZ * 1.12);
+          snowSystem.stampTireTrack(frontX - newRightX * 1.12, frontZ - newRightZ * 1.12);
+
+          const mistInt = Math.min(1.35, 0.55 + Math.abs(this.driftAngle) * 0.9);
+          const sideSign = Math.sign(this.driftAngle) || 1;
+          snowSystem.emitDriftMist(rearX + newRightX * 1.12, 0.22, rearZ + newRightZ * 1.12, newRightX * sideSign, newRightZ * sideSign, -newFwdX, -newFwdZ, mistInt, 4);
+          snowSystem.emitDriftMist(rearX - newRightX * 1.12, 0.22, rearZ - newRightZ * 1.12, newRightX * sideSign, newRightZ * sideSign, -newFwdX, -newFwdZ, mistInt, 4);
         }
       }
 
@@ -775,16 +865,21 @@
         }
       }
 
-      // 9. Görsel animasyonlar
-      this.wheelSpin += (this.speed * dt) / 0.56;
+      // 9. Görsel animasyonlar (Drift sırasında ön tekerlekler gerçek ters kontra verir!)
+      const wheelSpd = this.driftMode ? Math.hypot(this.vx, this.vz) * (this.speed >= 0 ? 1 : -1) * 1.25 : this.speed;
+      this.wheelSpin += (wheelSpd * dt) / 0.56;
+      const visualFrontSteer = this.driftMode && Math.abs(this.driftAngle) > 0.14
+        ? Math.max(-0.68, Math.min(0.68, -this.driftAngle * 0.78 + this.steerAngle * 0.12))
+        : this.steerAngle * 0.82;
+
       for (const p of this.frontWheelPivots) {
-        p.rotation.y = this.steerAngle * 0.82;
+        p.rotation.y = visualFrontSteer;
       }
       for (const w of this.allWheelMeshes) {
         w.rotation.x = this.wheelSpin;
       }
 
-      this.steeringWheel.rotation.z = -this.steerAngle * 3.1;
+      this.steeringWheel.rotation.z = -(this.driftMode && Math.abs(this.driftAngle) > 0.14 ? visualFrontSteer : this.steerAngle) * 3.1;
 
       if (this.wipersOn) {
         this.wiperTime += dt * 2.9;
